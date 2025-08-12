@@ -1,0 +1,494 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Geschirr Bedarfsrechner</title>
+    <style>
+      :root {
+        --bg: #0f172a;
+        --panel: #111827;
+        --text: #e5e7eb;
+        --muted: #9ca3af;
+        --accent: #22c55e;
+        --warn: #ef4444;
+        --border: #1f2937;
+      }
+      * { box-sizing: border-box; }
+      html, body { height: 100%; }
+      body {
+        margin: 0;
+        background: linear-gradient(180deg, #0b1220, #0f172a);
+        color: var(--text);
+        font: 14px/1.4 system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, Noto Sans, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      }
+      .container {
+        max-width: 1100px;
+        margin: 24px auto 56px;
+        padding: 0 16px;
+      }
+      header {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 12px;
+        margin-bottom: 16px;
+      }
+      h1 {
+        margin: 0;
+        font-size: 22px;
+        font-weight: 700;
+      }
+      .hint {
+        color: var(--muted);
+        font-size: 13px;
+      }
+      /* Sichert, dass [hidden] immer wirklich ausblendet (auch in mobiler Card-Ansicht) */
+      [hidden] { display: none !important; }
+      .controls { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+      button, input[type="number"] {
+        background: var(--panel);
+        color: var(--text);
+        border: 1px solid var(--border);
+        border-radius: 8px;
+        padding: 8px 10px;
+      }
+      button { cursor: pointer; }
+      button.primary { background: #065f46; border-color: #065f46; }
+      button:hover { filter: brightness(1.05); }
+      /* Segmented Control */
+      .segmented { display: inline-flex; background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 4px; }
+      .segmented .seg-btn { border: 0; padding: 8px 10px; background: transparent; color: var(--muted); cursor: pointer; }
+      .segmented .seg-btn.active { background: #0b3b2b; color: #d1fae5; border-radius: 8px; }
+
+      /* Spalten je Modus ein-/ausblenden */
+      body.mode-einheiten .col-einheiten-in { display: none !important; }
+      body.mode-stueck .col-bedarf,
+      body.mode-stueck .col-einheiten-out { display: none !important; }
+
+      /* Status-Spalte wird pro Zeile über [hidden] gesteuert */
+      section.kategorie {
+        margin-top: 18px;
+        border: 1px solid var(--border);
+        border-radius: 10px;
+        overflow: hidden;
+        background: rgba(17,24,39,0.6);
+        backdrop-filter: blur(6px);
+      }
+      .kategorie__kopf {
+        padding: 10px 14px;
+        background: rgba(31,41,55,0.6);
+        border-bottom: 1px solid var(--border);
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+      }
+      .kategorie__kopf h2 {
+        margin: 0;
+        font-size: 16px;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      thead th {
+        position: sticky;
+        top: 0;
+        background: rgba(17,24,39,0.85);
+        backdrop-filter: blur(6px);
+        z-index: 1;
+      }
+      th, td {
+        text-align: left;
+        padding: 10px 12px;
+        border-bottom: 1px solid var(--border);
+      }
+      tbody tr:last-child td { border-bottom: none; }
+      td.number, th.number { text-align: right; white-space: nowrap; }
+      td.compact { white-space: nowrap; }
+      input[type="number"] {
+        width: 120px;
+      }
+      .out {
+        display: inline-block;
+        min-width: 40px;
+        text-align: right;
+        font-variant-numeric: tabular-nums;
+      }
+      .ok { color: var(--accent); }
+      .warn { color: var(--warn); font-weight: 600; }
+      tr.fehler { background: rgba(239,68,68,0.08); }
+      .footer-note { color: var(--muted); margin-top: 14px; font-size: 12px; }
+      @media (max-width: 860px) {
+        th:nth-child(2), td:nth-child(2),
+        th:nth-child(3), td:nth-child(3) { display: none; }
+        input[type="number"] { width: 100px; }
+      }
+
+      /* Kompakte Karten-Ansicht für sehr kleine Bildschirme */
+      @media (max-width: 700px) {
+        thead { display: none; }
+        table, tbody, tr, td, th { display: block; }
+        tbody tr {
+          margin: 10px 10px 14px;
+          padding: 6px 8px;
+          border: 1px solid var(--border);
+          border-radius: 10px;
+          background: rgba(17,24,39,0.6);
+        }
+        td { 
+          border: none; 
+          display: flex; 
+          justify-content: space-between; 
+          align-items: center; 
+          gap: 10px; 
+          padding: 8px 6px; 
+        }
+        td::before {
+          content: attr(data-label);
+          color: var(--muted);
+          font-size: 12px;
+          flex: 1 1 auto;
+          padding-right: 10px;
+        }
+        td.number, th.number { text-align: left; }
+        .out { min-width: unset; }
+        input[type="number"] { 
+          width: 50%;
+          min-width: 120px; 
+          padding: 10px 12px; 
+          font-size: 16px; 
+        }
+        button { padding: 10px 12px; }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <header>
+        <div>
+          <h1>Geschirr Bedarfsrechner</h1>
+          <div class="hint">Modus wählen: Benötigte Einheiten aus Stückbedarf ODER Stückzahl aus vorhandenen Einheiten berechnen.</div>
+        </div>
+        <div class="controls" role="tablist" aria-label="Modus wählen">
+          <div class="segmented">
+            <button id="mode-einheiten" class="seg-btn active" role="tab" aria-selected="true">Einheiten berechnen</button>
+            <button id="mode-stueck" class="seg-btn" role="tab" aria-selected="false">Stück berechnen</button>
+          </div>
+          <button id="btn-reset" title="Alle Eingaben löschen">Zurücksetzen</button>
+        </div>
+      </header>
+
+      <div id="app"></div>
+
+    </div>
+
+    <script>
+    // Datenbasis und Hilfen
+    const inventar = {
+      Besteck: {
+        Esslöffel: { maximalStueckVerfuegbar: 315, stueckzahlInEinheit: 45 },
+        Essgabel: { maximalStueckVerfuegbar: 315, stueckzahlInEinheit: 45 },
+        Messer: { maximalStueckVerfuegbar: 315, stueckzahlInEinheit: 45 },
+        Kaffeelöffel: { maximalStueckVerfuegbar: 630, stueckzahlInEinheit: 90 }
+      },
+      Glas: {
+        "Rotweinglas (Weinglas)": { maximalStueckVerfuegbar: 600, stueckzahlInEinheit: 25 },
+        "Aperoglas (Standardglas)": { maximalStueckVerfuegbar: 324, stueckzahlInEinheit: 36 },
+        Kaffeeglas: { maximalStueckVerfuegbar: 324, stueckzahlInEinheit: 36 }
+      }
+    };
+    const formatInt = (value) => {
+      if (!Number.isFinite(value)) return "";
+      return new Intl.NumberFormat("de-CH").format(Math.trunc(value));
+    };
+    const berechneEinheitenVonBedarf = (bedarfStueck, stueckzahlInEinheit) => {
+      const stueck = Number(bedarfStueck) || 0;
+      const proEinheit = Number(stueckzahlInEinheit) || 1;
+      if (stueck <= 0) return 0;
+      return Math.ceil(stueck / proEinheit);
+    };
+    const berechneStueckVonEinheiten = (einheiten, stueckzahlInEinheit) => {
+      const e = Number(einheiten) || 0;
+      const proEinheit = Number(stueckzahlInEinheit) || 1;
+      if (e <= 0) return 0;
+      return e * proEinheit;
+    };
+    const app = document.getElementById("app");
+
+    const erzeugeZeile = (name, daten) => {
+      const tr = document.createElement("tr");
+      tr.dataset.name = name;
+      tr.dataset.proEinheit = String(daten.stueckzahlInEinheit);
+      tr.dataset.maxStueck = String(daten.maximalStueckVerfuegbar);
+
+      const tdName = document.createElement("td");
+      tdName.textContent = name;
+      tdName.setAttribute("data-label", "Artikel");
+
+      const tdProEinheit = document.createElement("td");
+      tdProEinheit.className = "number compact";
+      tdProEinheit.textContent = `${formatInt(daten.stueckzahlInEinheit)} Stk/Einheit`;
+      tdProEinheit.setAttribute("data-label", "Stk/Einheit");
+
+      const tdMax = document.createElement("td");
+      tdMax.className = "number compact";
+      tdMax.textContent = `${formatInt(daten.maximalStueckVerfuegbar)} max.`;
+      tdMax.setAttribute("data-label", "Max. Stück");
+
+      // Eingabe: Mindestbedarf (Stück) -> Ausgabe: benötigte Einheiten
+      const tdBedarfIn = document.createElement("td");
+      tdBedarfIn.setAttribute("data-label", "Bedarf (Stück)");
+      tdBedarfIn.classList.add("col-bedarf");
+      const inputBedarf = document.createElement("input");
+      inputBedarf.type = "number";
+      inputBedarf.min = "0";
+      inputBedarf.step = "1";
+      inputBedarf.placeholder = "Bedarf (Stk)";
+      inputBedarf.inputMode = "numeric";
+      tdBedarfIn.appendChild(inputBedarf);
+
+      const tdEinheitenOut = document.createElement("td");
+      tdEinheitenOut.className = "number";
+      tdEinheitenOut.setAttribute("data-label", "Benötigte Einheiten");
+      tdEinheitenOut.classList.add("col-einheiten-out");
+      const outEinheiten = document.createElement("span");
+      outEinheiten.className = "out";
+      outEinheiten.textContent = "0";
+      tdEinheitenOut.appendChild(outEinheiten);
+
+      // Eingabe: Einheiten -> Ausgabe: verfügbare Stück
+      const tdEinheitenIn = document.createElement("td");
+      tdEinheitenIn.setAttribute("data-label", "Einheiten");
+      tdEinheitenIn.classList.add("col-einheiten-in");
+      const inputEinheiten = document.createElement("input");
+      inputEinheiten.type = "number";
+      inputEinheiten.min = "0";
+      inputEinheiten.step = "1";
+      inputEinheiten.placeholder = "Einheiten";
+      inputEinheiten.inputMode = "numeric";
+      tdEinheitenIn.appendChild(inputEinheiten);
+
+      const tdStueckOut = document.createElement("td");
+      tdStueckOut.className = "number";
+      tdStueckOut.setAttribute("data-label", "Ergibt Stück");
+      tdStueckOut.classList.add("col-stueck-out");
+      const outStueck = document.createElement("span");
+      outStueck.className = "out";
+      outStueck.textContent = "0";
+      tdStueckOut.appendChild(outStueck);
+
+      const tdStatus = document.createElement("td");
+      tdStatus.setAttribute("data-label", "Status");
+      tdStatus.classList.add("col-status");
+      const statusSpan = document.createElement("span");
+      tdStatus.appendChild(statusSpan);
+      tdStatus.hidden = true;
+
+      tr.append(
+        tdName,
+        tdProEinheit,
+        tdMax,
+        tdBedarfIn,
+        tdEinheitenOut,
+        tdEinheitenIn,
+        tdStueckOut,
+        tdStatus
+      );
+
+      // Event-Logik
+      const aktualisierenBedarf = () => {
+        if (inputEinheiten.value !== "") return;
+        const proEinheit = Number(tr.dataset.proEinheit);
+        const maxStueck = Number(tr.dataset.maxStueck);
+        const bedarf = Math.max(0, Number(inputBedarf.value));
+        const benoetigteEinheiten = berechneEinheitenVonBedarf(bedarf, proEinheit);
+        outEinheiten.textContent = formatInt(benoetigteEinheiten);
+        const bereitgestellteStueck = berechneStueckVonEinheiten(benoetigteEinheiten, proEinheit);
+        outStueck.textContent = formatInt(bereitgestellteStueck);
+
+        const hatEingabe = inputBedarf.value !== "";
+        const hatFehler = hatEingabe && bedarf > maxStueck;
+        statusSpan.textContent = hatFehler ? `Bedarf > max (${formatInt(maxStueck)})` : "";
+        statusSpan.className = hatFehler ? "warn" : "";
+        tr.classList.toggle("fehler", hatFehler);
+        tdStatus.hidden = !hatFehler;
+        const hasAnyError = document.querySelector("tr.fehler") !== null;
+        document.body.classList.toggle("has-status", hasAnyError);
+      };
+
+      const aktualisierenEinheiten = () => {
+        if (inputBedarf.value !== "") return;
+        const proEinheit = Number(tr.dataset.proEinheit);
+        const maxStueck = Number(tr.dataset.maxStueck);
+        const einheiten = Math.max(0, Number(inputEinheiten.value));
+        const stueck = berechneStueckVonEinheiten(einheiten, proEinheit);
+        outStueck.textContent = formatInt(stueck);
+
+        const hatEingabe = inputEinheiten.value !== "";
+        const hatFehler = hatEingabe && stueck > maxStueck;
+        statusSpan.textContent = hatFehler ? `Stück > max (${formatInt(maxStueck)})` : "";
+        statusSpan.className = hatFehler ? "warn" : "";
+        tr.classList.toggle("fehler", hatFehler);
+        tdStatus.hidden = !hatFehler;
+        const hasAnyError = document.querySelector("tr.fehler") !== null;
+        document.body.classList.toggle("has-status", hasAnyError);
+      };
+
+      const clearStatusUndOutputs = () => {
+        statusSpan.textContent = "";
+        statusSpan.className = "";
+        tr.classList.remove("fehler");
+        outEinheiten.textContent = "0";
+        outStueck.textContent = "0";
+        tdStatus.hidden = true;
+        setTimeout(() => {
+          const hatIrgendFehler = document.querySelector("tr.fehler") !== null;
+          document.body.classList.toggle("has-status", hatIrgendFehler);
+        });
+      };
+
+      inputBedarf.addEventListener("input", () => {
+        if (inputBedarf.value !== "") {
+          inputEinheiten.value = "";
+        } else {
+          clearStatusUndOutputs();
+        }
+        aktualisierenBedarf();
+      });
+
+      inputEinheiten.addEventListener("input", () => {
+        if (inputEinheiten.value !== "") {
+          inputBedarf.value = "";
+          outEinheiten.textContent = "0";
+        } else {
+          clearStatusUndOutputs();
+        }
+        aktualisierenEinheiten();
+      });
+
+      return tr;
+    };
+
+    const erzeugeTabelleFuerKategorie = (kategorieName, artikelObj) => {
+      const section = document.createElement("section");
+      section.className = "kategorie";
+
+      const kopf = document.createElement("div");
+      kopf.className = "kategorie__kopf";
+      const h2 = document.createElement("h2");
+      h2.textContent = kategorieName;
+      kopf.append(h2);
+
+      const table = document.createElement("table");
+      const thead = document.createElement("thead");
+      thead.innerHTML = `
+        <tr>
+          <th>Artikel</th>
+          <th class="number">Stk/Einheit</th>
+          <th class="number">Max. Stück</th>
+          <th class="number col-bedarf">Bedarf (Stück)</th>
+          <th class="number col-einheiten-out">Benötigte Einheiten</th>
+          <th class="number col-einheiten-in">Einheiten</th>
+          <th class="number col-stueck-out">Ergibt Stück</th>
+        </tr>
+      `;
+      const tbody = document.createElement("tbody");
+
+      for (const [name, daten] of Object.entries(artikelObj)) {
+        tbody.appendChild(erzeugeZeile(name, daten));
+      }
+
+      table.append(thead, tbody);
+      section.append(kopf, table);
+      return section;
+    };
+
+    const render = () => {
+      app.innerHTML = "";
+      const sortierteKategorien = Object.keys(inventar).sort((a, b) => {
+        if (a === "Glas") return -1;
+        if (b === "Glas") return 1;
+        return a.localeCompare(b, "de");
+      });
+      for (const kategorie of sortierteKategorien) {
+        app.appendChild(erzeugeTabelleFuerKategorie(kategorie, inventar[kategorie]));
+      }
+    };
+
+    render();
+
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      document.querySelectorAll("input[type=number]").forEach((el) => {
+        el.value = "";
+      });
+      document.querySelectorAll("tr").forEach((tr) => tr.classList.remove("fehler"));
+      document.querySelectorAll(".out").forEach((span) => (span.textContent = "0"));
+      document.querySelectorAll("td:last-child span").forEach((s) => {
+        s.textContent = "";
+        s.className = "";
+      });
+      document.body.classList.remove("has-status");
+      document.querySelectorAll("td.col-status").forEach((td) => {
+        td.hidden = true;
+      });
+    });
+
+    const body = document.body;
+    const btnModeEinheiten = document.getElementById("mode-einheiten");
+    const btnModeStueck = document.getElementById("mode-stueck");
+
+    const setMode = (mode) => {
+      if (mode === "stueck") {
+        body.classList.remove("mode-einheiten");
+        body.classList.add("mode-stueck");
+        btnModeEinheiten?.classList.remove("active");
+        btnModeStueck?.classList.add("active");
+        btnModeEinheiten?.setAttribute("aria-selected", "false");
+        btnModeStueck?.setAttribute("aria-selected", "true");
+      } else {
+        body.classList.remove("mode-stueck");
+        body.classList.add("mode-einheiten");
+        btnModeStueck?.classList.remove("active");
+        btnModeEinheiten?.classList.add("active");
+        btnModeStueck?.setAttribute("aria-selected", "false");
+        btnModeEinheiten?.setAttribute("aria-selected", "true");
+      }
+      const isEinheitenMode = body.classList.contains("mode-einheiten");
+      document.querySelectorAll(".col-bedarf input").forEach((inp) => {
+        inp.disabled = !isEinheitenMode;
+      });
+      document.querySelectorAll(".col-einheiten-in input").forEach((inp) => {
+        inp.disabled = isEinheitenMode;
+      });
+      if (isEinheitenMode) {
+        document.querySelectorAll(".col-einheiten-in input").forEach((inp) => {
+          inp.value = "";
+        });
+        document.querySelectorAll(".col-stueck-out .out").forEach((span) => {
+          span.textContent = "0";
+        });
+      } else {
+        document.querySelectorAll(".col-bedarf input").forEach((inp) => {
+          inp.value = "";
+        });
+        document.querySelectorAll(".col-einheiten-out .out").forEach((span) => {
+          span.textContent = "0";
+        });
+      }
+      document.querySelectorAll("tr").forEach((tr) => tr.classList.remove("fehler"));
+      document.querySelectorAll("td:last-child span").forEach((s) => {
+        s.textContent = "";
+        s.className = "";
+      });
+    };
+
+    btnModeEinheiten?.addEventListener("click", () => setMode("einheiten"));
+    btnModeStueck?.addEventListener("click", () => setMode("stueck"));
+    setMode("einheiten");
+    </script>
+    </script>
+  </body>
+  </html>
+
+
